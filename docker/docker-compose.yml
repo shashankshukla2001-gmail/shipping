@@ -1,0 +1,40 @@
+services:
+
+  backend:
+    build:
+      context: ../
+      dockerfile: ./backend/Dockerfile
+    environment:
+      - MONGO_URL=mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongodb:27017/?authSource=admin
+      - MONGO_DB_NAME=${DB_NAME}
+    volumes:
+      - ../backend/app:/code/app
+    ports:
+      - 8082:8082
+    # `fastapi dev` reloads on code changes; --host is needed because it binds to 127.0.0.1 by default.
+    #command: fastapi dev app/main.py --host 0.0.0.0 --port 8082
+    #command: fastapi run app/main.py --host 0.0.0.0 --port 8082
+    command: sleep 24h
+    depends_on:
+      mongodb:
+        condition: service_healthy
+
+  mongodb:
+    image: mongo:8.0
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_USER}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - 27017:27017
+    healthcheck:
+      test: [ "CMD", "mongosh", "--eval", "db.adminCommand('ping')" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  mongo-data:
+    name: shipping-mongo-data

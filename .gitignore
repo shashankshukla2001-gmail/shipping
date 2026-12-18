@@ -1,0 +1,32 @@
+# .gitignore (24/04/2026 Shashank Shukla)
+#
+
+
+# Package files
+*.deb
+*.rpm
+
+# Temp files
+temp.*
+*.temp
+temp/
+
+
+# Python
+*.pyc
+.coverage
+__pycache__/
+
+
+# Pycharm
+.idea
+venv/
+virtualenv/
+
+
+# VSCode
+.vscode/*
+*.log
+
+# Environment Variables
+# /docker/.env (commited into Git for demo purposes only)
