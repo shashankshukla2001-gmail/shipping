@@ -24,8 +24,12 @@ services:
     environment:
       - MONGO_INITDB_ROOT_USERNAME=${MONGO_USER}
       - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD}
+      # Database the init scripts in /docker-entrypoint-initdb.d seed into.
+      - MONGO_INITDB_DATABASE=${DB_NAME}
     volumes:
       - mongo-data:/data/db
+      # Scripts here run only on first start, when the data volume is empty.
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
     ports:
       - 27017:27017
     healthcheck:
