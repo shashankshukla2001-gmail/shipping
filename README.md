@@ -2,6 +2,26 @@
 
 A REST API that works out which shipping boxes are needed for a set of packages. It is built with FastAPI and MongoDB (through Beanie) and runs in Docker Compose.
 
+## Get the code
+
+> **The latest code is not on `main` yet.** All current changes are in this branch of the [public repository](https://github.com/shashankshukla2001-gmail/shipping):
+> [`1-set-up-base-project-structure-fastapi-mongodb-backend-docker-compose`](https://github.com/shashankshukla2001-gmail/shipping/tree/1-set-up-base-project-structure-fastapi-mongodb-backend-docker-compose)
+
+**Option 1: Clone only this branch**
+
+```bash
+git clone --single-branch -b 1-set-up-base-project-structure-fastapi-mongodb-backend-docker-compose \
+  https://github.com/shashankshukla2001-gmail/shipping.git
+cd shipping
+```
+
+**Option 2: Fetch the branch in an existing clone**
+
+```bash
+git fetch origin 1-set-up-base-project-structure-fastapi-mongodb-backend-docker-compose
+git switch 1-set-up-base-project-structure-fastapi-mongodb-backend-docker-compose
+```
+
 ## Build, run and test
 
 You need Docker with Compose v2, and ports 8082 and 27017 free. Run all commands from the repository root.
