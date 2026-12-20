@@ -14,10 +14,34 @@ class PackageIn(BaseModel):
     weight: float = Field(gt=0)
 
 
-class BoxCountOut(BaseModel):
-    """Number of shipping boxes needed for a set of packages."""
+class PackedBoxOut(BaseModel):
+    """An opened box and the packages placed in it.
 
-    boxes_needed: int
+    Attributes:
+        box: Name of the box type.
+        package_ids: Ids of the packages in the box, in placement order.
+        spare_volume: Volume left in the box.
+        spare_weight: Weight the box can still take.
+    """
+
+    box: str
+    package_ids: list[int]
+    spare_volume: float
+    spare_weight: float
+
+
+class BoxCountOut(BaseModel):
+    """Shipping boxes needed for a set of packages, and their contents.
+
+    Attributes:
+        total_boxes: Number of boxes opened.
+        boxes: The opened boxes, in the order they were opened.
+        unpacked: Ids of packages that fit no box type, even an empty one.
+    """
+
+    total_boxes: int
+    boxes: list[PackedBoxOut]
+    unpacked: list[int]
 
 
 class BoxSchema(BaseModel):
