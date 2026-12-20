@@ -1,6 +1,5 @@
 """HTTP routes for shipping boxes."""
 from .service import Packer, PackageValidationError
-from beanie import PydanticObjectId
 from fastapi import APIRouter, HTTPException
 from .schemas import BoxCountOut, BoxSchema, PackageIn
 from app.models.boxes_model import Box
@@ -10,7 +9,18 @@ router = APIRouter(prefix="/boxes", tags=["boxes"])
 
 @router.post("/required", response_model=BoxCountOut)
 async def boxes_required(packages: list[PackageIn]) -> BoxCountOut:
-    """Return the number of shipping boxes needed for the given packages."""
+    """Return the number of shipping boxes needed for the given packages.
+
+    Args:
+        packages: The packages to ship, parsed from the request body.
+
+    Returns:
+        BoxCountOut: The number of boxes needed.
+
+    Raises:
+        HTTPException: 422 if the packages fail validation (duplicate ids
+            or a package too big for any box).
+    """
     packer_worker = Packer(packages)
     try:
         boxes_count = await packer_worker.count_boxes_needed()
@@ -20,16 +30,22 @@ async def boxes_required(packages: list[PackageIn]) -> BoxCountOut:
 
 
 @router.post("/", response_model=BoxSchema, status_code=201)
-async def create_box(payload: BoxSchema):
+async def create_box(box: Box):
     """Create a new box.
 
     Args:
-        payload: The box fields parsed from the request body.
+        box: The box fields parsed from the request body.
 
     Returns:
-        box: The inserted box.
+        Box: The inserted box.
+
+    Raises:
+        HTTPException: 409 if a box with the same name already exists.
     """
-    return await Box(**payload.model_dump()).insert()
+    box_exist = await Box.find_one(Box.box == box.box)
+    if box_exist:
+        raise HTTPException(status_code=409, detail="box already exits")
+    return await box.insert()
 
 
 @router.get("/", response_model=list[BoxSchema])
@@ -56,7 +72,7 @@ async def get_box(box_name: str):
         box_name: Value of the unique ``box`` field (e.g. ``"A"``).
 
     Returns:
-        box: The matching box document.
+        Box: The matching box document.
 
     Raises:
         HTTPException: 404 if no box exists with the given name.
@@ -69,13 +85,13 @@ async def get_box(box_name: str):
 
 @router.delete("/{box_name}", status_code=204)
 async def delete_box(box_name: str):
-    """Delete a box by its id.
+    """Delete a box by its unique name.
 
     Args:
-        box_name: ObjectId of the box to delete.
+        box_name: Value of the unique ``box`` field of the box to delete.
 
     Raises:
-        HTTPException: 404 if no box exists with the given id.
+        HTTPException: 404 if no box exists with the given name.
     """
     box = await Box.find_one(Box.box == box_name)
     if not box:
