@@ -8,6 +8,14 @@ class PackageValidationError(ValueError):
 
 
 def check_duplicate_id(packages) -> None:
+    """Check that no two packages share the same id.
+
+    Args:
+        packages: The packages to check; each must have an ``id`` attribute.
+
+    Raises:
+        PackageValidationError: If any package id appears more than once.
+    """
     ids_list = [package.id for package in packages]
     if len(set(ids_list)) != len(ids_list):
         duplicates = sorted({pid for pid in ids_list if ids_list.count(pid) > 1})
@@ -15,7 +23,16 @@ def check_duplicate_id(packages) -> None:
 
 
 async def check_too_big(packages) -> None:
-    """Check that every package fits in at least one box."""
+    """Check that every package fits in at least one box.
+
+    Args:
+        packages: The packages to check; each must have ``width``,
+            ``height``, ``length``, ``weight`` and ``id`` attributes.
+
+    Raises:
+        PackageValidationError: If a package exceeds the dimensions or
+            maximum weight of every box in the collection.
+    """
     for package in packages:
         fits = await Box.find(
             Box.width >= package.width,
@@ -28,17 +45,36 @@ async def check_too_big(packages) -> None:
 
 
 class Packer:
-    """Return number of packing boxes needed to ship ``packages``."""
+    """Calculates the number of packing boxes needed to ship packages.
+
+    Attributes:
+        packages: The packages to be shipped.
+    """
 
     def __init__(self, packages: list[PackageIn]) -> None:
+        """Initialize the packer.
+
+        Args:
+            packages: The packages to be shipped.
+        """
         self.packages = packages
 
     async def count_boxes_needed(self) -> int:
         """Return how many packing boxes are needed to ship ``packages``.
-        PLACEHOLDER: no packing algorithm yet.
-        Replace with real bin-packing against the ``Box`` collection.
+
+        PLACEHOLDER: no packing algorithm yet; after validation it returns
+        a fixed value. Replace with real bin-packing against the ``Box``
+        collection.
+
+        Returns:
+            int: The number of boxes needed.
+
+        Raises:
+            PackageValidationError: If package ids are duplicated or a
+                package is too big for any box.
         """
         check_duplicate_id(self.packages)
         await check_too_big(self.packages)
+
 
         return 3
