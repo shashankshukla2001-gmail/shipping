@@ -15,7 +15,7 @@ services:
     # `fastapi dev` reloads on code changes; --host is needed because it binds to 127.0.0.1 by default.
     #command: fastapi dev app/main.py --host 0.0.0.0 --port 8082
     #command: fastapi run app/main.py --host 0.0.0.0 --port 8082
-    command: sleep 24h
+    #command: sleep 24h
     depends_on:
       mongodb:
         condition: service_healthy
