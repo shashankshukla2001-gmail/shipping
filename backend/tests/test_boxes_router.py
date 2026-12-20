@@ -212,6 +212,26 @@ def test_duplicate_package_ids_are_rejected(packages, duplicates):
     response = client.post("/boxes/required", json=packages)
 
     assert response.status_code == 422
-    assert response.json()["detail"] == (
-        f"Duplicate package ids are not allowed: {duplicates}"
-    )
+    assert response.json() == {
+        "error": {
+            "code": "duplicate_package_ids",
+            "message": f"Duplicate package ids are not allowed: {duplicates}",
+            "details": None,
+        }
+    }
+
+
+def test_missing_box_types_return_503(monkeypatch):
+    """Packing without any configured box types is reported as a 503."""
+    monkeypatch.setattr(f"{__name__}.BOX_TYPES", [])
+
+    response = client.post("/boxes/required", json=[_package(901, 1, 1, 1, 1)])
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "error": {
+            "code": "no_box_types",
+            "message": "No box types are configured",
+            "details": None,
+        }
+    }
