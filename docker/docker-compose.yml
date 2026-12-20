@@ -9,6 +9,7 @@ services:
       - MONGO_DB_NAME=${DB_NAME}
     volumes:
       - ../backend/app:/code/app
+      - ../backend/tests:/code/tests
     ports:
       - 8082:8082
     # `fastapi dev` reloads on code changes; --host is needed because it binds to 127.0.0.1 by default.
