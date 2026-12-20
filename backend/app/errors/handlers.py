@@ -17,6 +17,7 @@ from fastapi.utils import is_body_allowed_for_status_code
 from starlette.exceptions import HTTPException
 
 from .api_error import ApiError
+from .schemas import ErrorBody, ErrorEnvelope
 
 
 def error_response(
@@ -38,11 +39,8 @@ def error_response(
     Returns:
         JSONResponse: The response holding the envelope.
     """
-    return JSONResponse(
-        status_code=status_code,
-        content={"error": {"code": code, "message": message, "details": jsonable_encoder(details)}},
-        headers=headers,
-    )
+    envelope = ErrorEnvelope(error=ErrorBody(code=code, message=message, details=details))
+    return JSONResponse(status_code=status_code, content=jsonable_encoder(envelope), headers=headers)
 
 
 async def handle_api_error(_request: Request, exc: ApiError) -> JSONResponse:

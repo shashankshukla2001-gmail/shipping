@@ -2,7 +2,8 @@
 
 Creates the FastAPI application, wires up the MongoDB connection via
 Beanie during the application lifespan (registering the ``Box`` document
-model), and mounts the boxes router.
+model), registers the JSON error envelope handlers, and mounts the boxes
+router.
 
 Environment variables:
     MONGO_URL: Connection string for the MongoDB server.
@@ -17,6 +18,7 @@ from beanie import init_beanie
 from fastapi import FastAPI
 
 from app.api.boxes.router import router as boxes_router
+from app.errors import error_responses, register_error_handlers
 from app.models.boxes_model import Box
 
 
@@ -48,7 +50,8 @@ async def lifespan(app: FastAPI):
     client.close()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, responses=error_responses(500))
+register_error_handlers(app)
 app.include_router(boxes_router)
 
 
