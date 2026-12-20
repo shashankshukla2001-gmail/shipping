@@ -2,15 +2,16 @@
 from typing import Annotated
 
 from .service import NoBoxTypesError, Packer, PackageValidationError
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from .schemas import BoxCountOut, BoxSchema, PackageIn
 from app.dependencies.boxes_dependency import get_box_or_404
+from app.errors import ApiError, error_responses
 from app.models.boxes_model import Box
 
 router = APIRouter(prefix="/boxes", tags=["boxes"])
 
 
-@router.post("/required", response_model=BoxCountOut)
+@router.post("/required", response_model=BoxCountOut, responses=error_responses(422, 503))
 async def boxes_required(packages: list[PackageIn]) -> BoxCountOut:
     """Return the shipping boxes needed for the given packages.
 
@@ -22,19 +23,19 @@ async def boxes_required(packages: list[PackageIn]) -> BoxCountOut:
             of packages that fit no box.
 
     Raises:
-        HTTPException: 422 if package ids are duplicated; 503 if the database
+        ApiError: 422 if package ids are duplicated; 503 if the database
             holds no box types.
     """
     packer_worker = Packer(packages)
     try:
         return await packer_worker.count_boxes_needed()
     except PackageValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise ApiError(422, "duplicate_package_ids", str(exc)) from exc
     except NoBoxTypesError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        raise ApiError(503, "no_box_types", str(exc)) from exc
 
 
-@router.post("/", response_model=BoxSchema, status_code=201)
+@router.post("/", response_model=BoxSchema, status_code=201, responses=error_responses(409, 422))
 async def create_box(box: Box):
     """Create a new box.
 
@@ -45,11 +46,11 @@ async def create_box(box: Box):
         Box: The inserted box.
 
     Raises:
-        HTTPException: 409 if a box with the same name already exists.
+        ApiError: 409 if a box with the same name already exists.
     """
     box_exist = await Box.find_one(Box.box == box.box)
     if box_exist:
-        raise HTTPException(status_code=409, detail="box already exits")
+        raise ApiError(409, "box_already_exists", "box already exists")
     return await box.insert()
 
 
@@ -69,7 +70,7 @@ async def list_boxes():
     return box_list
 
 
-@router.get("/{box_name}", response_model=BoxSchema)
+@router.get("/{box_name}", response_model=BoxSchema, responses=error_responses(404, 422))
 async def get_box(box: Annotated[Box, Depends(get_box_or_404)]):
     """Fetch a single box by its unique name.
 
@@ -80,12 +81,12 @@ async def get_box(box: Annotated[Box, Depends(get_box_or_404)]):
         Box: The matching box document.
 
     Raises:
-        HTTPException: 404 if no box exists with the given name.
+        ApiError: 404 if no box exists with the given name.
     """
     return box
 
 
-@router.delete("/{box_name}", status_code=204)
+@router.delete("/{box_name}", status_code=204, responses=error_responses(404, 422))
 async def delete_box(box: Annotated[Box, Depends(get_box_or_404)]):
     """Delete a box by its unique name.
 
@@ -93,6 +94,6 @@ async def delete_box(box: Annotated[Box, Depends(get_box_or_404)]):
         box: The box named in the path, resolved by ``get_box_or_404``.
 
     Raises:
-        HTTPException: 404 if no box exists with the given name.
+        ApiError: 404 if no box exists with the given name.
     """
     await box.delete()
