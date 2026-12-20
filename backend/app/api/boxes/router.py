@@ -1,7 +1,10 @@
 """HTTP routes for shipping boxes."""
+from typing import Annotated
+
 from .service import NoBoxTypesError, Packer, PackageValidationError
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from .schemas import BoxCountOut, BoxSchema, PackageIn
+from app.dependencies.boxes_dependency import get_box_or_404
 from app.models.boxes_model import Box
 
 router = APIRouter(prefix="/boxes", tags=["boxes"])
@@ -67,11 +70,11 @@ async def list_boxes():
 
 
 @router.get("/{box_name}", response_model=BoxSchema)
-async def get_box(box_name: str):
+async def get_box(box: Annotated[Box, Depends(get_box_or_404)]):
     """Fetch a single box by its unique name.
 
     Args:
-        box_name: Value of the unique ``box`` field (e.g. ``"A"``).
+        box: The box named in the path, resolved by ``get_box_or_404``.
 
     Returns:
         Box: The matching box document.
@@ -79,24 +82,17 @@ async def get_box(box_name: str):
     Raises:
         HTTPException: 404 if no box exists with the given name.
     """
-    box = await Box.find_one(Box.box == box_name)
-    if not box:
-        raise HTTPException(status_code=404, detail="box not found")
     return box
 
 
 @router.delete("/{box_name}", status_code=204)
-async def delete_box(box_name: str):
+async def delete_box(box: Annotated[Box, Depends(get_box_or_404)]):
     """Delete a box by its unique name.
 
     Args:
-        box_name: Value of the unique ``box`` field of the box to delete.
+        box: The box named in the path, resolved by ``get_box_or_404``.
 
     Raises:
         HTTPException: 404 if no box exists with the given name.
     """
-    box = await Box.find_one(Box.box == box_name)
-    if not box:
-        raise HTTPException(status_code=404, detail="box not found")
-
     await box.delete()

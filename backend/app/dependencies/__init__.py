@@ -1,1 +1,1 @@
-"""Shared FastAPI dependencies package (currently empty)."""
+"""Shared FastAPI dependencies package (e.g. ``get_box_or_404``)."""
