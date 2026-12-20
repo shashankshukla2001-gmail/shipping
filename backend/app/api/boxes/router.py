@@ -1,5 +1,5 @@
 """HTTP routes for shipping boxes."""
-from .service import Packer, PackageValidationError
+from .service import NoBoxTypesError, Packer, PackageValidationError
 from fastapi import APIRouter, HTTPException
 from .schemas import BoxCountOut, BoxSchema, PackageIn
 from app.models.boxes_model import Box
@@ -9,24 +9,26 @@ router = APIRouter(prefix="/boxes", tags=["boxes"])
 
 @router.post("/required", response_model=BoxCountOut)
 async def boxes_required(packages: list[PackageIn]) -> BoxCountOut:
-    """Return the number of shipping boxes needed for the given packages.
+    """Return the shipping boxes needed for the given packages.
 
     Args:
         packages: The packages to ship, parsed from the request body.
 
     Returns:
-        BoxCountOut: The number of boxes needed.
+        BoxCountOut: The number of boxes, the packages in each, and the ids
+            of packages that fit no box.
 
     Raises:
-        HTTPException: 422 if the packages fail validation (duplicate ids
-            or a package too big for any box).
+        HTTPException: 422 if package ids are duplicated; 503 if the database
+            holds no box types.
     """
     packer_worker = Packer(packages)
     try:
-        boxes_count = await packer_worker.count_boxes_needed()
+        return await packer_worker.count_boxes_needed()
     except PackageValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    return BoxCountOut(boxes_needed=boxes_count)
+    except NoBoxTypesError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @router.post("/", response_model=BoxSchema, status_code=201)
