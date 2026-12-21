@@ -3,8 +3,9 @@
 Defines the ``Box`` document persisted in the ``boxes`` MongoDB collection.
 """
 
-from beanie import Document, Indexed
+from beanie import Document, Indexed, Link
 from pydantic import Field
+from app.models.package_model import Package
 
 
 class Box(Document):
@@ -15,6 +16,7 @@ class Box(Document):
     height: int = Field(gt=0)
     length: int = Field(gt=0)
     maxWeight: int = Field(gt=0)
+    packages: list[Link[Package]] = Field(default_factory=list)
 
     class Settings:
         """Beanie collection configuration for the ``Box`` document."""

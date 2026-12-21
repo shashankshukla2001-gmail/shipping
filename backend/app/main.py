@@ -20,6 +20,7 @@ from fastapi import FastAPI
 from app.api.boxes.router import router as boxes_router
 from app.errors import error_responses, register_error_handlers
 from app.models.boxes_model import Box
+from app.models.package_model import Package
 
 
 @asynccontextmanager
@@ -43,7 +44,7 @@ async def lifespan(app: FastAPI):
     client = motor.motor_asyncio.AsyncIOMotorClient(os.environ["MONGO_URL"])
     await init_beanie(
         database=client[os.environ["MONGO_DB_NAME"]],
-        document_models=[Box],
+        document_models=[Box, Package],
     )
     yield
     # Application is shutting down; release the MongoDB connection.
