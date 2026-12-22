@@ -7,7 +7,7 @@ from beanie import PydanticObjectId
 class PackageIn(BaseModel):
     """A package to be shipped."""
 
-    id: int
+    id: int = Field(gt=0)
     width: float = Field(gt=0)
     height: float = Field(gt=0)
     length: float = Field(gt=0)

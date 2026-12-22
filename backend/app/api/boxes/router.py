@@ -70,7 +70,7 @@ async def list_boxes():
     return box_list
 
 
-@router.get("/{box_name}", response_model=BoxSchema, responses=error_responses(404, 422))
+@router.get("/{box_name}", response_model=Box, responses=error_responses(404, 422))
 async def get_box(box: Annotated[Box, Depends(get_box_or_404)]):
     """Fetch a single box by its unique name.
 
@@ -83,6 +83,7 @@ async def get_box(box: Annotated[Box, Depends(get_box_or_404)]):
     Raises:
         ApiError: 404 if no box exists with the given name.
     """
+    await box.fetch_all_links()
     return box
 
 
