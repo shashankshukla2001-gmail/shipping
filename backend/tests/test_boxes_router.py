@@ -1,44 +1,107 @@
 """Tests for the boxes router."""
 
 import pytest
+from bson import DBRef
 from fastapi.testclient import TestClient
 
 from app.api.boxes import service
-from app.api.boxes.schemas import BoxSchema
 from app.main import app
 
 # Not used as a context manager, so the MongoDB lifespan is not started.
 client = TestClient(app)
 
-# Same box types as docker/mongo-init/01-seed-boxes.js.
+# Same boxes as docker/mongo-init/01-seed-boxes.js, as (box, width, height, length, maxWeight).
 BOX_TYPES = [
-    BoxSchema(box="A", width=150, height=150, length=150, maxWeight=1000),
-    BoxSchema(box="B", width=100, height=200, length=100, maxWeight=1000),
-    BoxSchema(box="C", width=300, height=400, length=300, maxWeight=3000),
+    ("A", 150, 150, 150, 1000),
+    ("B", 100, 200, 100, 1000),
+    ("C", 300, 400, 300, 3000),
 ]
 
 
+class FakeQuery:
+    """Stand-in for a Beanie ``find_all()`` query."""
+
+    def __init__(self, documents: list) -> None:
+        """Hold the documents the query returns."""
+        self.documents = documents
+
+    async def to_list(self) -> list:
+        """Return the documents."""
+        return list(self.documents)
+
+
 class FakeBox:
-    """Stand-in for the ``Box`` document that serves ``BOX_TYPES``."""
+    """Stand-in for the ``Box`` document, stored in memory."""
+
+    store: list["FakeBox"] = []
+
+    def __init__(self, box: str, width: int, height: int, length: int, maxWeight: int) -> None:
+        """Create an empty box that has not been saved yet."""
+        self.box = box
+        self.width = width
+        self.height = height
+        self.length = length
+        self.maxWeight = maxWeight
+        self.packages: list = []
+        self.saved_packages: list = []
+        self.saves = 0
 
     @classmethod
-    def find_all(cls):
-        """Start a query over all box types."""
-        return cls()
+    def find_all(cls) -> FakeQuery:
+        """Start a query over all stored boxes."""
+        return FakeQuery(cls.store)
 
-    def project(self, _schema):
-        """Ignore the projection; ``BOX_TYPES`` already uses it."""
+    async def save(self) -> "FakeBox":
+        """Count the save and keep the links as they are at this moment."""
+        self.saves += 1
+        self.saved_packages = list(self.packages)
         return self
 
-    async def to_list(self) -> list[BoxSchema]:
-        """Return the box types."""
-        return BOX_TYPES
+
+class FakePackage:
+    """Stand-in for the ``Package`` document, stored in memory."""
+
+    store: list["FakePackage"] = []
+
+    def __init__(self, **fields) -> None:
+        """Keep the document fields as attributes."""
+        self.__dict__.update(fields)
+
+    def to_ref(self) -> DBRef:
+        """Return a reference to this package."""
+        return DBRef("packages", self.id)
+
+    @classmethod
+    async def delete_all(cls) -> None:
+        """Delete every stored package."""
+        cls.store.clear()
+
+    @classmethod
+    async def insert_many(cls, documents: list["FakePackage"]) -> None:
+        """Store the packages; like PyMongo, refuse an empty list."""
+        if not documents:
+            raise TypeError("documents must be a non-empty list")
+        cls.store.extend(documents)
 
 
 @pytest.fixture(autouse=True)
-def fake_box_types(monkeypatch):
-    """Serve the seeded box types without a database."""
+def fake_database(monkeypatch):
+    """Serve the seeded boxes and an empty package collection without a database."""
+    monkeypatch.setattr(FakeBox, "store", [FakeBox(*box) for box in BOX_TYPES])
+    monkeypatch.setattr(FakePackage, "store", [])
     monkeypatch.setattr(service, "Box", FakeBox)
+    monkeypatch.setattr(service, "Package", FakePackage)
+
+
+def _stored_box(name: str) -> FakeBox:
+    """Return the stored box with the given name."""
+    return next(box for box in FakeBox.store if box.box == name)
+
+
+def _linked_ids(box: FakeBox) -> list[int]:
+    """Return the ids of the packages a box was saved with, resolved from the package store."""
+    by_ref = {package.id: package.package_id for package in FakePackage.store}
+    return [by_ref[link.ref.id] for link in box.saved_packages]
 
 
 def _package(package_id: int, width: float, height: float, length: float, weight: float) -> dict:
@@ -67,7 +130,7 @@ def _packed(box: str, package_ids: list[int], spare_volume: float, spare_weight:
     """Build the expected response entry for an opened box.
 
     Args:
-        box: Name of the box type.
+        box: Name of the box.
         package_ids: Ids of the packages in the box, in placement order.
         spare_volume: Volume left in the box.
         spare_weight: Weight the box can still take.
@@ -109,7 +172,7 @@ def _packed(box: str, package_ids: list[int], spare_volume: float, spare_weight:
                 _packed("B", [203], 100000, 10),
             ],
             [],
-            id="one-of-each-box-type",
+            id="one-of-each-box",
         ),
         pytest.param(
             [
@@ -120,11 +183,11 @@ def _packed(box: str, package_ids: list[int], spare_volume: float, spare_weight:
             ],
             [
                 _packed("B", [301, 304], 1998000, 0),
-                _packed("B", [302], 1999000, 400),
-                _packed("B", [303], 1999000, 400),
+                _packed("A", [302], 3374000, 400),
+                _packed("C", [303], 35999000, 2400),
             ],
             [],
-            id="split-by-weight",
+            id="split-by-weight-into-larger-boxes",
         ),
         pytest.param(
             [
@@ -135,11 +198,10 @@ def _packed(box: str, package_ids: list[int], spare_volume: float, spare_weight:
             ],
             [
                 _packed("B", [401, 404], 0, 980),
-                _packed("B", [402], 500000, 990),
-                _packed("B", [403], 500000, 990),
+                _packed("A", [402, 403], 375000, 980),
             ],
             [],
-            id="split-by-volume",
+            id="split-by-volume-into-larger-boxes",
         ),
         pytest.param(
             [
@@ -174,6 +236,19 @@ def _packed(box: str, package_ids: list[int], spare_volume: float, spare_weight:
             [701, 702],
             id="nothing-fits",
         ),
+        pytest.param(
+            [
+                _package(1101, 10, 10, 10, 3000),
+                _package(1102, 10, 10, 10, 3000),
+                _package(1103, 10, 10, 10, 5),
+            ],
+            [
+                _packed("C", [1101], 35999000, 0),
+                _packed("B", [1103], 1999000, 995),
+            ],
+            [1102],
+            id="only-box-that-fits-is-used-up",
+        ),
     ],
 )
 def test_packages_are_assigned_to_boxes(packages, boxes, unpacked):
@@ -186,6 +261,84 @@ def test_packages_are_assigned_to_boxes(packages, boxes, unpacked):
         "boxes": boxes,
         "unpacked": unpacked,
     }
+
+
+def test_each_box_is_opened_at_most_once():
+    """More packages than boxes leaves the rest unpacked instead of reusing a box."""
+    # By weight, B and A take one package each and C takes three: six don't fit.
+    packages = [_package(package_id, 10, 10, 10, 1000) for package_id in range(1, 7)]
+
+    response = client.post("/boxes/required", json=packages)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [packed["box"] for packed in body["boxes"]] == ["B", "A", "C"]
+    assert body["unpacked"] == [6]
+
+
+def test_packed_packages_are_saved_and_linked_to_their_boxes():
+    """Every submitted package is stored, and each box links to the packages it holds."""
+    packages = [
+        _package(1101, 10, 10, 10, 3000),
+        _package(1102, 10, 10, 10, 3000),
+        _package(1103, 10, 10, 10, 5),
+    ]
+
+    response = client.post("/boxes/required", json=packages)
+
+    assert response.status_code == 200
+    assert [package.package_id for package in FakePackage.store] == [1101, 1102, 1103]
+    assert _linked_ids(_stored_box("C")) == [1101]
+    assert _linked_ids(_stored_box("B")) == [1103]
+    assert _linked_ids(_stored_box("A")) == []
+    assert all(box.saves == 1 for box in FakeBox.store)
+
+
+def test_saved_packages_keep_their_dimensions_and_weight():
+    """Stored packages hold the submitted dimensions and weight."""
+    package = _package(1, 12.5, 8.4, 20.25, 2.75)
+
+    response = client.post("/boxes/required", json=[package])
+
+    assert response.status_code == 200
+    [saved] = FakePackage.store
+    assert (saved.package_id, saved.width, saved.height, saved.length, saved.weight) == (
+        1,
+        12.5,
+        8.4,
+        20.25,
+        2.75,
+    )
+
+
+def test_previous_run_is_cleared():
+    """Packages from an earlier run are deleted and unused boxes are emptied."""
+    old = FakePackage(id="old", package_id=999, width=1, height=1, length=1, weight=1)
+    FakePackage.store.append(old)
+    box_a = _stored_box("A")
+    box_a.packages = box_a.saved_packages = ["link to package 999"]
+
+    response = client.post("/boxes/required", json=[_package(1, 10, 10, 10, 5)])
+
+    assert response.status_code == 200
+    assert [package.package_id for package in FakePackage.store] == [1]
+    assert box_a.saved_packages == []
+    assert _linked_ids(_stored_box("B")) == [1]
+
+
+def test_empty_request_opens_no_boxes_and_clears_previous_run():
+    """An empty package list opens no boxes, and still clears the earlier run."""
+    old = FakePackage(id="old", package_id=999, width=1, height=1, length=1, weight=1)
+    FakePackage.store.append(old)
+    box_a = _stored_box("A")
+    box_a.packages = box_a.saved_packages = ["link to package 999"]
+
+    response = client.post("/boxes/required", json=[])
+
+    assert response.status_code == 200
+    assert response.json() == {"total_boxes": 0, "boxes": [], "unpacked": []}
+    assert FakePackage.store == []
+    assert box_a.saved_packages == []
 
 
 @pytest.mark.parametrize(
@@ -221,9 +374,45 @@ def test_duplicate_package_ids_are_rejected(packages, duplicates):
     }
 
 
+def test_non_positive_package_ids_are_rejected():
+    """Package ids of 0 or below are rejected by schema validation with a 422."""
+    packages = [_package(package_id, 1, 1, 1, 1) for package_id in (3, 0, -2)]
+
+    response = client.post("/boxes/required", json=packages)
+
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert [(item["loc"], item["type"]) for item in error["details"]] == [
+        (["body", 1, "id"], "greater_than"),
+        (["body", 2, "id"], "greater_than"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "packages",
+    [
+        pytest.param([_package(1, 1, 1, 1, 1), _package(1, 1, 1, 1, 1)], id="duplicate-ids"),
+        pytest.param([_package(0, 1, 1, 1, 1)], id="non-positive-id"),
+    ],
+)
+def test_rejected_request_changes_nothing(packages):
+    """A rejected request leaves the stored packages and boxes untouched."""
+    old = FakePackage(id="old", package_id=999, width=1, height=1, length=1, weight=1)
+    FakePackage.store.append(old)
+
+    response = client.post("/boxes/required", json=packages)
+
+    assert response.status_code == 422
+    assert FakePackage.store == [old]
+    assert all(box.saves == 0 for box in FakeBox.store)
+
+
 def test_missing_box_types_return_503(monkeypatch):
-    """Packing without any configured box types is reported as a 503."""
-    monkeypatch.setattr(f"{__name__}.BOX_TYPES", [])
+    """Packing without any stored boxes is reported as a 503 and deletes nothing."""
+    monkeypatch.setattr(FakeBox, "store", [])
+    old = FakePackage(id="old", package_id=999, width=1, height=1, length=1, weight=1)
+    FakePackage.store.append(old)
 
     response = client.post("/boxes/required", json=[_package(901, 1, 1, 1, 1)])
 
@@ -235,3 +424,4 @@ def test_missing_box_types_return_503(monkeypatch):
             "details": None,
         }
     }
+    assert FakePackage.store == [old]
